@@ -1879,6 +1879,52 @@ def test_download_python_failed_install(
         uv_install_mock.assert_not_called()
 
 
+@pytest.mark.parametrize("venv_backend", ["uv", "venv"])
+@pytest.mark.parametrize(
+    ("interpreter", "expected"),
+    [
+        ("3.11.3", "python3.11.3"),
+        ("3.14.1t", "python3.14.1t"),
+        ("python3.11.3", "python3.11.3"),
+        (">=3.11.3", "python3.11"),
+        (">3.11.3", "python3.11"),
+    ],
+)
+@mock.patch(
+    "nox.virtualenv.pbs_install_python",
+    return_value="/.local/share/nox/cpython@3.11.3/bin/python3.11",
+)
+@mock.patch("nox.virtualenv.uv_install_python", return_value=True)
+def test_download_python_exact_version_keeps_patch(
+    uv_install_mock: mock.Mock,
+    pbs_install_mock: mock.Mock,
+    interpreter: str,
+    expected: str,
+    venv_backend: str,
+    make_one: Callable[..., tuple[VirtualEnv, Path]],
+    patch_discover: Callable[[str | None], list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An exact version is installed as given, not as the newest patch of its
+    # minor; a range's floor still widens to the minor.
+    monkeypatch.setattr(nox.virtualenv, "HAS_UV", True)
+    monkeypatch.setattr(nox.virtualenv, "UV_VERSION", version.Version("0.10.0"))
+    patch_discover(None)
+    venv, _ = make_one(
+        interpreter=interpreter,
+        venv_backend=venv_backend,
+        download_python="auto",
+    )
+
+    resolved_interpreter = venv._resolved_interpreter
+
+    if venv_backend == "uv":
+        uv_install_mock.assert_called_once_with(expected)
+        assert resolved_interpreter == expected
+    else:
+        pbs_install_mock.assert_called_once_with(expected)
+
+
 @pytest.mark.parametrize("venv_backend", ["uv", "venv", "virtualenv"])
 @pytest.mark.parametrize("download_python", ["always", "auto"])
 @mock.patch(

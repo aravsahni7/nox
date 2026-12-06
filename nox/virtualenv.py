@@ -1029,9 +1029,15 @@ class VirtualEnv(ProcessEnv):
         # Installers want the "pythonX.Y[t]" form for bare versions; names,
         # pypy, and paths are passed through unchanged.
         match = re.match(r"^(?P<xy_ver>\d(\.\d+)?)(\.\d+)?(?P<t>t?)$", target)
-        cleaned_interpreter = (
-            f"python{match.group('xy_ver')}{match.group('t')}" if match else target
-        )
+        if match and target == interpreter:
+            # An exact version keeps its patch, as "python3.12.1" already does.
+            cleaned_interpreter = f"python{target}"
+        elif match:
+            # A range's floor is widened to its minor, so the newest patch is
+            # installed (">3.12.1" -> "python3.12").
+            cleaned_interpreter = f"python{match.group('xy_ver')}{match.group('t')}"
+        else:
+            cleaned_interpreter = target
 
         if self.venv_backend == "uv":
             has_uv, _, uv_ver = _uv_state()
